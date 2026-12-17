@@ -1,0 +1,352 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>똑똑한 가계부</title>
+<style>
+  :root { --bg:#f6f7f9; --card:#fff; --ink:#1f2933; --sub:#667085; --line:#e4e7ec;
+          --accent:#2563eb; --warn:#fff4d6; --warn-line:#f5b942; --bad:#b42318; --ok:#067647; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink);
+         font:15px/1.5 system-ui,-apple-system,"Malgun Gothic",sans-serif; }
+  main { max-width:960px; margin:0 auto; padding:16px; }
+  h1 { font-size:20px; margin:0 0 12px; }
+  h2 { font-size:15px; margin:0 0 8px; }
+  section { background:var(--card); border:1px solid var(--line); border-radius:10px;
+            padding:14px; margin-bottom:14px; }
+  .row { display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
+  input, select, textarea, button { font:inherit; }
+  input[type=password], input[type=month], select { padding:6px 8px; border:1px solid var(--line);
+         border-radius:6px; background:#fff; color:var(--ink); }
+  textarea { width:100%; min-height:110px; padding:8px; border:1px solid var(--line);
+             border-radius:6px; resize:vertical; }
+  button { padding:7px 14px; border:0; border-radius:6px; background:var(--accent); color:#fff; cursor:pointer; }
+  button.ghost { background:#eef2ff; color:var(--accent); }
+  button:disabled { opacity:.5; cursor:default; }
+  .msg { min-height:1.4em; margin-top:8px; color:var(--sub); }
+  .msg.err { color:var(--bad); } .msg.ok { color:var(--ok); }
+  .fails { margin:6px 0 0; padding-left:18px; color:var(--bad); font-size:13px; }
+  .total { font-size:22px; font-weight:700; margin:4px 0 10px; }
+  .bar-row { display:grid; grid-template-columns:110px 1fr 110px; gap:8px; align-items:center; margin:4px 0; }
+  .bar-bg { background:#eef0f3; border-radius:4px; height:14px; overflow:hidden; }
+  .bar { height:100%; background:var(--accent); } .bar.neg { background:#98a2b3; }
+  .num { text-align:right; font-variant-numeric:tabular-nums; }
+  table { width:100%; border-collapse:collapse; }
+  th, td { padding:8px 6px; border-bottom:1px solid var(--line); text-align:left; vertical-align:middle; }
+  th { color:var(--sub); font-weight:600; font-size:13px; }
+  td.num, th.num { text-align:right; }
+  tr.warn td { background:var(--warn); }
+  tr.warn td:first-child { box-shadow: inset 3px 0 0 var(--warn-line); }
+  .tag { font-size:12px; color:var(--sub); }
+  .empty { color:var(--sub); padding:10px 0; }
+  .health { color:var(--sub); font-size:13px; margin-bottom:12px; }
+  .health.bad { color:var(--bad); font-weight:600; }
+  .fail-item { border-top:1px solid var(--line); padding:8px 0; }
+  .fail-item .tag { display:block; margin-bottom:2px; }
+  .fail-item pre { margin:0; white-space:pre-wrap; word-break:break-all; font:13px/1.45 ui-monospace,Consolas,monospace; }
+  @media (max-width:640px) {
+    main { padding:10px; }
+    .bar-row { grid-template-columns:84px 1fr 84px; }
+    table, tbody, tr, td { display:block; width:100%; }
+    thead { display:none; }
+    tr { border:1px solid var(--line); border-radius:8px; margin-bottom:8px; padding:4px 8px; }
+    td { border:0; padding:3px 0; display:flex; justify-content:space-between; gap:10px; }
+    td::before { content:attr(data-label); color:var(--sub); font-size:13px; }
+    td.num { text-align:right; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <h1>똑똑한 가계부</h1>
+  <div class="health" id="health" role="status"></div>
+
+  <section>
+    <h2>토큰</h2>
+    <div class="row">
+      <input type="password" id="token" placeholder="X-Token" autocomplete="off" aria-label="토큰">
+      <button id="saveToken">저장</button>
+    </div>
+    <div class="msg" id="tokenMsg" role="status"></div>
+  </section>
+
+  <section>
+    <h2>알림 붙여넣기</h2>
+    <textarea id="paste" placeholder="카드 결제 알림을 붙여넣으세요. 여러 개는 빈 줄로 구분합니다." aria-label="알림 붙여넣기"></textarea>
+    <div class="row" style="margin-top:8px">
+      <button id="ingest">등록</button>
+    </div>
+    <div class="msg" id="ingestMsg" role="status"></div>
+    <ul class="fails" id="fails"></ul>
+  </section>
+
+  <section>
+    <div class="row" style="justify-content:space-between">
+      <div class="row">
+        <h2 style="margin:0">월별 요약</h2>
+        <input type="month" id="month" aria-label="월 선택">
+      </div>
+      <div class="row">
+        <span class="tag" id="modelInfo">모델: -</span>
+        <button class="ghost" id="reload">모델 새로고침</button>
+      </div>
+    </div>
+    <div class="msg" id="reloadMsg" role="status"></div>
+    <div class="total" id="total"></div>
+    <div id="bars"></div>
+  </section>
+
+  <section>
+    <h2>거래</h2>
+    <div class="msg" id="listMsg" role="status"></div>
+    <table id="tx">
+      <thead><tr><th>날짜</th><th>가맹점</th><th class="num">금액</th><th>카테고리</th><th class="num">확신도</th><th>출처</th></tr></thead>
+      <tbody id="txBody"></tbody>
+    </table>
+  </section>
+
+  <section>
+    <h2>파싱 실패 원문</h2>
+    <div class="tag">파서가 카드 결제로 읽지 못한 알림입니다. 카드 결제 알림이면 <code>data/sample_messages.txt</code>와 테스트에 추가해 파서를 고치세요.</div>
+    <div class="msg" id="failMsg" role="status"></div>
+    <div id="failList"></div>
+  </section>
+</main>
+
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+
+/* ---------- 토큰: localStorage 실패해도 메모리로 동작 ---------- */
+let memToken = "";
+function loadToken() {
+  try { return localStorage.getItem("ledger_token") || memToken; } catch (e) { return memToken; }
+}
+function saveToken(v) {
+  memToken = v;
+  try { localStorage.setItem("ledger_token", v); return true; } catch (e) { return false; }
+}
+
+/* ---------- 공통 ---------- */
+let meta = { categories: [], unclassified: "미분류", model_version: null };
+
+class AuthError extends Error {}
+
+async function api(path, opts = {}) {
+  const headers = Object.assign({ "X-Token": loadToken() }, opts.headers || {});
+  const res = await fetch(path, Object.assign({}, opts, { headers }));
+  if (res.status === 401) throw new AuthError("토큰이 없거나 틀립니다");
+  return res;
+}
+
+function setMsg(id, text, kind) {
+  const e = $(id);
+  e.textContent = text || "";
+  e.className = "msg" + (kind ? " " + kind : "");
+}
+
+function el(tag, props, text) {
+  const e = document.createElement(tag);
+  if (props) for (const k in props) e.setAttribute(k, props[k]);
+  if (text !== undefined) e.textContent = text;
+  return e;
+}
+
+const won = (n) => Number(n).toLocaleString("ko-KR") + "원";
+
+function thisMonth() {
+  const d = new Date();
+  return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0");
+}
+
+function handleError(msgId, e) {
+  setMsg(msgId, e instanceof AuthError ? e.message + " — 위에서 토큰을 저장하세요" : "오류: " + e.message, "err");
+}
+
+/* ---------- 모델 정보 ---------- */
+async function loadMeta() {
+  const res = await api("/api/meta");
+  meta = await res.json();
+  $("modelInfo").textContent = "모델: " + (meta.model_loaded ? "v" + meta.model_version : "없음 (미분류로 저장)");
+}
+
+$("reload").addEventListener("click", async () => {
+  setMsg("reloadMsg", "불러오는 중…");
+  try {
+    const res = await api("/api/reload", { method: "POST" });
+    const r = await res.json();
+    await loadMeta();
+    if (r.loaded) setMsg("reloadMsg", "모델 v" + r.model_version + " 적용", "ok");
+    else setMsg("reloadMsg", "불러오지 못해 기존 모델을 유지합니다" +
+                (r.model_version ? " (v" + r.model_version + ")" : "") + ": " + (r.error || ""), "err");
+  } catch (e) { handleError("reloadMsg", e); }
+});
+
+/* ---------- 붙여넣기 등록 ---------- */
+function splitMessages(text) {
+  return text.replace(/\r\n?/g, "\n").split(/\n\s*\n+/).map((s) => s.trim()).filter(Boolean);
+}
+
+$("ingest").addEventListener("click", async () => {
+  const btn = $("ingest");
+  const parts = splitMessages($("paste").value);
+  const fails = $("fails");
+  fails.textContent = "";
+  if (!parts.length) { setMsg("ingestMsg", "붙여넣은 내용이 없습니다", "err"); return; }
+  btn.disabled = true;
+  let ok = 0, dup = 0, fail = 0;
+  try {
+    for (const text of parts) {
+      const res = await api("/api/ingest", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ text }),
+      });
+      if (res.ok) { (await res.json()).duplicate ? dup++ : ok++; }
+      else { fail++; fails.appendChild(el("li", null, text.split("\n")[0].slice(0, 60))); }
+    }
+    setMsg("ingestMsg", "등록 " + ok + " · 중복 " + dup + " · 실패 " + fail, fail ? "err" : "ok");
+    if (ok) $("paste").value = "";
+    await loadList();
+    await loadStatus();
+  } catch (e) {
+    handleError("ingestMsg", e);
+  } finally { btn.disabled = false; }
+});
+
+/* ---------- 월별 요약 + 거래 표 ---------- */
+function renderBars(byCat, total) {
+  const box = $("bars");
+  box.textContent = "";
+  $("total").textContent = "합계 " + won(total);
+  const entries = Object.entries(byCat).sort((a, b) => Math.abs(b[1]) - Math.abs(a[1]));
+  const max = Math.max(1, ...entries.map(([, v]) => Math.abs(v)));
+  for (const [cat, sum] of entries) {
+    const row = el("div", { class: "bar-row" });
+    row.appendChild(el("span", null, cat));
+    const bg = el("div", { class: "bar-bg" });
+    const bar = el("div", { class: "bar" + (sum < 0 ? " neg" : "") });
+    bar.style.width = (Math.abs(sum) / max * 100) + "%";
+    bg.appendChild(bar);
+    row.appendChild(bg);
+    row.appendChild(el("span", { class: "num" }, won(sum)));
+    box.appendChild(row);
+  }
+}
+
+function categorySelect(t) {
+  const sel = el("select", { "aria-label": "카테고리" });
+  const names = meta.categories.concat([meta.unclassified]);
+  if (!names.includes(t.category)) names.push(t.category);
+  for (const c of names) {
+    const o = el("option", { value: c }, c);
+    if (c === t.category) o.selected = true;
+    sel.appendChild(o);
+  }
+  sel.addEventListener("change", async () => {
+    sel.disabled = true;
+    try {
+      const res = await api("/api/transactions/" + t.id, {
+        method: "PATCH", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ category: sel.value }),
+      });
+      if (!res.ok) throw new Error("수정 실패 (" + res.status + ")");
+      setMsg("listMsg", "'" + t.merchant + "' 을(를) " + sel.value + "(으)로 바꿨습니다. 같은 가맹점의 미확인 거래도 함께 바뀝니다.", "ok");
+      await loadList(true);
+    } catch (e) {
+      sel.value = t.category;
+      handleError("listMsg", e);
+    } finally { sel.disabled = false; }
+  });
+  return sel;
+}
+
+function cell(label, child, cls) {
+  const td = el("td", { "data-label": label });
+  if (cls) td.className = cls;
+  if (typeof child === "string") td.textContent = child; else td.appendChild(child);
+  return td;
+}
+
+async function loadList(keepMsg) {
+  if (!keepMsg) setMsg("listMsg", "");
+  const month = $("month").value || thisMonth();
+  try {
+    if (!meta.categories.length) await loadMeta();
+    const res = await api("/api/transactions?month=" + encodeURIComponent(month));
+    if (!res.ok) throw new Error("목록을 불러오지 못했습니다 (" + res.status + ")");
+    const data = await res.json();
+    renderBars(data.by_category, data.total);
+    const body = $("txBody");
+    body.textContent = "";
+    if (!data.transactions.length) {
+      setMsg("listMsg", "이 달에는 거래가 없습니다");
+    }
+    for (const t of data.transactions) {
+      const tr = el("tr");
+      if (!t.confirmed && t.confidence !== null && t.confidence < 0.5) tr.className = "warn";
+      tr.appendChild(cell("날짜", (t.paid_at || "").replace("T", " ")));
+      tr.appendChild(cell("가맹점", t.merchant || "(알 수 없음)"));
+      tr.appendChild(cell("금액", won(t.amount), "num"));
+      tr.appendChild(cell("카테고리", categorySelect(t)));
+      tr.appendChild(cell("확신도", t.confidence === null ? "-" : Math.round(t.confidence * 100) + "%", "num"));
+      const src = (t.confirmed ? "확인됨" : (t.source || "-")) + (t.kind === "취소" ? " · 취소" : "");
+      tr.appendChild(cell("출처", src));
+      body.appendChild(tr);
+    }
+  } catch (e) { handleError("listMsg", e); }
+}
+
+$("month").addEventListener("change", () => loadList());
+
+/* ---------- 상태(health) + 파싱 실패 원문 ---------- */
+async function loadHealth() {
+  const res = await api("/api/health");
+  if (!res.ok) throw new Error("상태를 불러오지 못했습니다 (" + res.status + ")");
+  const h = await res.json();
+  const rate = h.parse_failure_rate === null ? "-" : Math.round(h.parse_failure_rate * 100) + "%";
+  const box = $("health");
+  box.textContent = "최근 24시간 요청 " + h.requests_24h + "건 · 파싱 실패 " + h.parse_failures_24h +
+                    "건(" + rate + ")" + (h.db_ok ? "" : " · DB 오류");
+  // 실패율이 높으면 파서가 입력 변화를 못 따라가고 있다는 신호
+  box.className = "health" + ((h.parse_failure_rate !== null && h.parse_failure_rate >= 0.2) || !h.db_ok ? " bad" : "");
+}
+
+async function loadFailures() {
+  const res = await api("/api/ingest-log?result=" + encodeURIComponent("파싱 실패") + "&limit=20");
+  if (!res.ok) throw new Error("실패 목록을 불러오지 못했습니다 (" + res.status + ")");
+  const items = (await res.json()).items;
+  const box = $("failList");
+  box.textContent = "";
+  setMsg("failMsg", items.length ? "" : "파싱 실패한 알림이 없습니다");
+  for (const it of items) {
+    const row = el("div", { class: "fail-item" });
+    row.appendChild(el("span", { class: "tag" }, it.created_at.replace("T", " ") + " · " + it.endpoint));
+    row.appendChild(el("pre", null, it.raw || ""));
+    box.appendChild(row);
+  }
+}
+
+async function loadStatus() {
+  try { await loadHealth(); await loadFailures(); } catch (e) { handleError("failMsg", e); }
+}
+
+/* ---------- 시작 ---------- */
+$("saveToken").addEventListener("click", async () => {
+  const v = $("token").value.trim();
+  if (!v) { setMsg("tokenMsg", "토큰을 입력하세요", "err"); return; }
+  const stored = saveToken(v);
+  setMsg("tokenMsg", stored ? "저장했습니다" : "브라우저에 저장하지 못해 이 탭에서만 사용합니다", stored ? "ok" : "");
+  try { await loadMeta(); await loadList(); await loadStatus(); } catch (e) { handleError("tokenMsg", e); }
+});
+
+(async function init() {
+  $("month").value = thisMonth();
+  const t = loadToken();
+  if (!t) { setMsg("tokenMsg", "토큰을 입력하세요"); return; }
+  $("token").value = t;
+  try { await loadMeta(); await loadList(); await loadStatus(); } catch (e) { handleError("tokenMsg", e); }
+})();
+</script>
+</body>
+</html>
