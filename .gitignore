@@ -1,0 +1,40 @@
+# 가상환경 / 캐시
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.coverage
+htmlcov/
+*.egg-info/
+build/
+dist/
+
+# 비밀 값 (.env.example 만 커밋)
+.env
+.env.*
+!.env.example
+
+# 데이터베이스: 실제 거래 내역 (ledger.db), MLflow 메타데이터 (mlflow.db)
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+
+# MLflow 모델/실행 기록 (용량이 크고 재학습으로 다시 만들 수 있음)
+mlartifacts/
+mlruns/
+
+# 로그
+*.log
+
+# 에디터 / OS / Claude Code 개인 설정
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+.claude/settings.local.json
+
+# 실제 카드 알림 원본 (개인정보, 커밋 금지)
+data/*.local.txt

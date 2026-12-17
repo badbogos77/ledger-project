@@ -1,0 +1,7 @@
+mlflow==3.18.0
+scikit-learn
+pandas
+fastapi
+uvicorn
+httpx
+pytest
